@@ -51,6 +51,7 @@ td.n{text-align:right}td button{padding:0;background:none;color:#1d4ed8;font-siz
 <h1>⚔️ 勢力一覧 LGB</h1>
 <div class="tabs"><button id="tabView">📖 一覧</button><button id="tabEdit">✏️ 登録</button></div>
 <section id="view">
+<div style="text-align:right;margin:-6px 0 8px"><button id="lang" style="padding:6px 12px;font-size:13px"></button></div>
 <input id="q" placeholder="🔍 勢力名・同盟名・サーバー・名前で検索">
 <div class="tabs" style="margin:10px 0 0"><button data-s="power">同盟戦力順</button><button data-s="topPower">最高戦力順</button><button data-s="map">番号順</button></div>
 <div class="tabs" style="margin:8px 0 0"><button data-v="card">🃏 カード</button><button data-v="table">📊 表</button></div>
@@ -323,10 +324,10 @@ function renderCards(){
   document.querySelector('main').style.maxWidth=table&&!$('view').hidden?'1400px':'';
   if(table&&list.length){$('cards').innerHTML=tableHTML(list);return}
   $('cards').innerHTML=list.map(({d,i})=>`<div class="card${EDIT?' can':''}" data-k="${esc(d.server+'|'+d.map)}">
-  <div class="head"><span class="rk">${sortKey!=='map'&&d[sortKey]?['🥇','🥈','🥉'][i]||i+1:sortKey==='map'?'':'-'}</span><b>&lt;${esc(d.map)}&gt;</b><span class="tag">[${esc(d.tag||'?')}]</span><span class="srv">S${esc(d.server)}${d.area?' ・ '+esc(d.area):''}</span></div>
-  <div class="pw"><small>同盟戦力</small>${esc(d.power||'-')}</div>${copyBtn(d.tag,d.coord)}
-  ${d.topName||d.topPower||d.topCoord?`<div class="sub"><div><small>👑 最高戦力者</small><b>${esc(d.topName||'-')}</b></div><div><small>戦力</small>${esc(d.topPower||'-')}</div>${copyBtn(d.topName,d.topCoord)}</div>`:''}
-  ${d.date?`<div class="date">データ取得日 ${esc(d.date.replace(/-/g,'/'))}</div>`:''}</div>`).join('')||`<p>${q?'見つかりませんでした':emptyMsg}</p>`;
+  <div class="head"><span class="rk">${sortKey!=='map'&&d[sortKey]?['🥇','🥈','🥉'][i]||i+1:sortKey==='map'?'':'-'}</span><b>&lt;${esc(d.map)}&gt;</b><span class="tag">[${esc(d.tag||'?')}]</span><span class="srv">S${esc(d.server)}${d.area?' ・ '+esc(L(d.area)):''}</span></div>
+  <div class="pw"><small>${L('同盟戦力')}</small>${esc(d.power||'-')}</div>${copyBtn(d.tag,d.coord)}
+  ${d.topName||d.topPower||d.topCoord?`<div class="sub"><div><small>👑 ${L('最高戦力者')}</small><b>${esc(d.topName||'-')}</b></div><div><small>${L('戦力')}</small>${esc(d.topPower||'-')}</div>${copyBtn(d.topName,d.topCoord)}</div>`:''}
+  ${d.date?`<div class="date">${L('データ取得日')} ${esc(d.date.replace(/-/g,'/'))}</div>`:''}</div>`).join('')||`<p>${L(q?'見つかりませんでした':emptyMsg)}</p>`;
 }
 $('q').oninput=renderCards;
 let viewMode='card';try{viewMode=localStorage.getItem('view-lgb')||'card'}catch(e){}
@@ -334,14 +335,30 @@ function tableHTML(list){
   const area=list.some(({d})=>d.area);
   const cp=(name,c)=>c?`<button data-c="${esc([name,c].filter(Boolean).join(' '))}">${esc(c)}</button>`:'';
   const head=['勢力名','サーバー','同盟','同盟戦力','同盟座標','最高戦力','該当者','該当者座標',...(area?['小エリア']:[]),'取得日'];
-  return `<div class="tblwrap"><table><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr>${list.map(({d})=>`<tr data-k="${esc(d.server+'|'+d.map)}">
+  return `<div class="tblwrap"><table><tr>${head.map(h=>`<th>${L(h)}</th>`).join('')}</tr>${list.map(({d})=>`<tr data-k="${esc(d.server+'|'+d.map)}">
   <td>${esc(d.map)}</td><td>${esc(d.server)}</td><td>${esc(d.tag)}</td><td class="n">${esc(d.power)}</td><td>${cp(d.tag,d.coord)}</td>
-  <td class="n">${esc(d.topPower)}</td><td>${esc(d.topName)}</td><td>${cp(d.topName,d.topCoord)}</td>${area?`<td>${esc(d.area)}</td>`:''}<td>${esc(String(d.date||'').replace(/-/g,'/'))}</td></tr>`).join('')}</table></div>`;
+  <td class="n">${esc(d.topPower)}</td><td>${esc(d.topName)}</td><td>${cp(d.topName,d.topCoord)}</td>${area?`<td>${esc(L(d.area||''))}</td>`:''}<td>${esc(String(d.date||'').replace(/-/g,'/'))}</td></tr>`).join('')}</table></div>`;
 }
 function setView(v){viewMode=v;try{localStorage.setItem('view-lgb',v)}catch(e){}
   document.querySelectorAll('[data-v]').forEach(b=>b.className=b.dataset.v===v?'on':'');renderCards()}
 document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>setView(b.dataset.v));
-setSort('power');setView(viewMode);
+const EN={'同盟戦力':'Alliance Power','最高戦力者':'Top Player','戦力':'Power','データ取得日':'Data as of','取得日':'Date','勢力名':'Faction','サーバー':'Server','同盟':'Alliance','同盟座標':'Alliance Coords','最高戦力':'Top Power','該当者':'Top Player','該当者座標':'Player Coords','小エリア':'Area','上':'Top','下':'Bottom','左':'Left','右':'Right',
+'見つかりませんでした':'No results','読み込み中…':'Loading…','まだ登録がありません':'No data yet','シートにデータがありません':'No data yet','シートを読み込めませんでした。少し待って開き直してね':'Could not load the data. Please try again later.','コピー：':'Copied: ','コピーできませんでした':'Could not copy'};
+let lang=new URLSearchParams(location.search).get('lang');
+if(!lang)try{lang=localStorage.getItem('lang-lgb')}catch(e){}
+function L(s){return lang==='en'?EN[s]??s:s}
+function setLang(v){lang=v;const en=v==='en';
+  try{localStorage.setItem('lang-lgb',v)}catch(e){}
+  document.documentElement.lang=en?'en':'ja';
+  const title=(en?'Faction List ':'勢力一覧 ')+'LGB';
+  document.title=title;document.querySelector('h1').textContent='⚔️ '+title;
+  $('q').placeholder=en?'🔍 Search faction, alliance, server, name':'🔍 勢力名・同盟名・サーバー・名前で検索';
+  const set=(sel,ja,eng)=>document.querySelector(sel).textContent=en?eng:ja;
+  set('[data-s=power]','同盟戦力順','Alliance Power');set('[data-s=topPower]','最高戦力順','Top Power');set('[data-s=map]','番号順','Number');
+  set('[data-v=card]','🃏 カード','🃏 Cards');set('[data-v=table]','📊 表','📊 Table');
+  $('lang').textContent=en?'🌐 日本語':'🌐 English';renderCards()}
+$('lang').onclick=()=>setLang(lang==='en'?'ja':'en');
+setSort('power');setView(viewMode);setLang(lang==='en'?'en':'ja');
 let timer;
 $('cards').onclick=async e=>{
   const b=e.target.closest('[data-c]');
@@ -350,7 +367,7 @@ $('cards').onclick=async e=>{
     if(c){const [server,map]=c.dataset.k.split('|');openForm(null,{server,map})}
     return;
   }
-  try{await navigator.clipboard.writeText(b.dataset.c);$('toast').textContent='コピー：'+b.dataset.c}catch(err){$('toast').textContent='コピーできませんでした'}
+  try{await navigator.clipboard.writeText(b.dataset.c);$('toast').textContent=L('コピー：')+b.dataset.c}catch(err){$('toast').textContent=L('コピーできませんでした')}
   $('toast').style.display='block';clearTimeout(timer);timer=setTimeout(()=>$('toast').style.display='none',2000);
 };
 function tab(t){
