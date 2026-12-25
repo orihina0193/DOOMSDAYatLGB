@@ -24,6 +24,7 @@ button{border:0;border-radius:10px;padding:11px 14px;background:#334155;color:#f
 dialog{width:min(94vw,520px);border:0;border-radius:14px;background:#1e293b;color:#e2e8f0;padding:16px}
 dialog::backdrop{background:#000a}
 label{display:block;margin-top:10px;color:#94a3b8;font-size:13px}
+input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%}
 input,select{width:100%;padding:10px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:16px}
 .two{display:flex;gap:8px}.two>*{flex:1;min-width:0}
 .btns{display:flex;gap:8px;margin-top:16px}.btns button{flex:1}
@@ -53,8 +54,9 @@ input,select{width:100%;padding:10px;border-radius:8px;border:1px solid #475569;
 <label class="drop" for="file">📷 勢力ランキングのスクショを選ぶ<br><small>何枚でもOK（PCは貼り付けもできるよ）</small></label>
 <input id="file" type="file" accept="image/*" multiple hidden>
 <div id="status"></div>
-<div id="missing"></div>
+<button id="bulk" class="pri" style="width:100%;margin-bottom:10px" hidden></button>
 <div id="list"></div>
+<div id="missing"></div>
 <button id="add">＋ 手で追加</button>
 </section>
 <div id="toast"></div>
@@ -101,10 +103,16 @@ const num=s=>{const d=String(s||'').normalize('NFKC').replace(/[^0-9]/g,'');retu
 
 function render(){
   renderCards();
-  $('list').innerHTML=data.map((d,i)=>`<div class="row ${d.power||d.x||d.topName?'done':''}">
+  const n=unsaved().length;
+  $('bulk').hidden=!(EDIT&&loaded&&n);
+  if(!sending)$('bulk').textContent=`📤 下の${n}件をシートにまとめて保存`;
+  $('list').innerHTML=data.map((d,i)=>inSheet(d)?'':`<div class="row ${d.power||d.x||d.topName?'done':''}">
   <button class="name" data-i="${i}"><b>S${esc(d.server)}&lt;${esc(d.map)}&gt;</b> <span class="tag">[${esc(d.tag||'?')}]</span>
   <small>${d.power?'戦力 '+esc(d.power):'未登録'}${d.topName?' ／ '+esc(d.topName):''}</small></button></div>`).join('');
 }
+const inSheet=d=>(sheetRows||[]).some(r=>r.server===d.server&&r.map===d.map);
+const unsaved=()=>data.filter(d=>!inSheet(d)).sort((a,b)=>String(a.map).slice(1).localeCompare(String(b.map).slice(1)));
+let sending=false;
 $('list').onclick=e=>{const b=e.target.closest('[data-i]');if(b)openForm(+b.dataset.i)};
 // シートの行をフォームの形にする（空の項目は入れない）
 function sheetValues(server,map){
@@ -143,13 +151,16 @@ $('form').onsubmit=()=>{
   save();render();send(o);
 };
 function toast(msg){$('toast').textContent=msg;$('toast').style.display='block';clearTimeout(timer);timer=setTimeout(()=>$('toast').style.display='none',4000)}
+const bodyOf=(pass,o)=>{
+  return {pass,server:o.server,map:o.map,area:o.area,tag:o.tag,power:o.power,coord:pos(o.server,o.x,o.y),
+    topPower:o.topPower,topName:o.topName,topCoord:pos(o.ts||o.server,o.tx,o.ty),date:(o.date||'').replace(/-/g,'/')};
+};
 async function send(o){
   if(!EDIT)return;
   let pass='';try{pass=localStorage.getItem('aikotoba-lgb')||''}catch(e){}
   if(!pass)pass=prompt('合言葉を入れてね')||'';
   if(!pass){toast('シートには保存していません');return}
-  const body={pass,server:o.server,map:o.map,area:o.area,tag:o.tag,power:o.power,coord:pos(o.server,o.x,o.y),
-    topPower:o.topPower,topName:o.topName,topCoord:pos(o.ts||o.server,o.tx,o.ty),date:(o.date||'').replace(/-/g,'/')};
+  const body=bodyOf(pass,o);
   toast('シートに保存中…');
   try{
     const r=await (await fetch(API_URL,{method:'POST',body:JSON.stringify(body)})).json();
@@ -158,6 +169,29 @@ async function send(o){
     toast('✅ シートに保存しました');await load();
   }catch(e){toast('⚠️ 保存できたか確認できません。一覧を開き直してね')}
 }
+
+$('bulk').onclick=async()=>{
+  if(sending)return;
+  const list=unsaved();
+  let pass='';try{pass=localStorage.getItem('aikotoba-lgb')||''}catch(e){}
+  if(!pass)pass=prompt('合言葉を入れてね')||'';
+  if(!pass||!list.length)return;
+  sending=true;$('bulk').disabled=true;
+  let done=0,error='';
+  for(const o of list){
+    $('bulk').textContent=`保存中… ${done+1}/${list.length}（画面を閉じないでね）`;
+    try{
+      const r=await (await fetch(API_URL,{method:'POST',body:JSON.stringify(bodyOf(pass,{...o,date:$('got').value}))})).json();
+      if(!r.ok){error=r.error;break}
+      done++;
+      try{localStorage.setItem('aikotoba-lgb',pass)}catch(e){}
+    }catch(e){error='通信できませんでした';break}
+  }
+  if(error==='合言葉が違います')try{localStorage.removeItem('aikotoba-lgb')}catch(e){}
+  await load();
+  sending=false;$('bulk').disabled=false;render();
+  $('status').textContent=error?`⚠️ ${done}件保存して止まりました：${error}`:`✅ ${done}件をシートに保存しました`;
+};
 
 // ---- 読み取り ----
 async function prepare(file){
@@ -175,7 +209,7 @@ function parse(lines){
   for(const l of [...lines].sort((a,b)=>a.bbox.y0-b.bbox.y0)){
     const line=l.text.normalize('NFKC');
     const m=line.match(/[S5$]\s?(\d{3,4})\s*([:;.])?\s*[<(«‹{]\s*([A-Z0-9]{3})\s*[>)»›}]/i);
-    if(m){cur={server:m[1].length===4&&!m[2]?m[1].slice(0,3):m[1],map:fixMap(m[3]),tag:'',rank:l.bbox.y0,box:l.bbox};out.push(cur);limit=l.bbox.y1+(l.bbox.y1-l.bbox.y0)*1.3;continue}
+    if(m){cur={server:m[1].length===4&&!m[2]&&m[1][0]!=='1'?m[1].slice(0,3):m[1],map:fixMap(m[3]),tag:'',rank:l.bbox.y0,box:l.bbox};out.push(cur);limit=l.bbox.y1+(l.bbox.y1-l.bbox.y0)*1.3;continue}
     const t=line.match(/[\[\(\{|]\s*([A-Za-z0-9&]{2,4})\s*[\]\)\}]/);
     if(t&&cur&&!cur.tag&&l.bbox.y0<limit)cur.tag=t[1];
   }
@@ -262,7 +296,7 @@ document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>setSort(b.dataset
 // 勢力番号→勢力名（A01〜W23、Y24、Z25、26からはまたAから）
 const mapName=n=>(n<=23?String.fromCharCode(64+n):n===24?'Y':n===25?'Z':String.fromCharCode(65+(n-26)%26))+String(n).padStart(2,'0');
 function renderMissing(){
-  const used=new Set((sheetRows||[]).map(r=>parseInt(String(r.map).slice(1),10)).filter(n=>n>0));
+  const used=new Set([...(sheetRows||[]),...data].map(r=>parseInt(String(r.map).slice(1),10)).filter(n=>n>0));
   const list=[];
   if(loaded)for(let n=1;n<=40;n++)if(!used.has(n))list.push(mapName(n));
   $('missing').innerHTML=list.length?`<div class="miss">${list.map(m=>`<button data-m="${m}">未登録 &lt;${m}&gt;</button>`).join('')}</div>`:'';
@@ -314,7 +348,7 @@ async function load(){
   }
   loaded=true;
   sheetRows=table.slice(1).filter(c=>c[0]||c[1]).map(toRow);
-  emptyMsg='まだ登録がありません';renderCards();
+  emptyMsg='まだ登録がありません';render();
 }
 load();
 </script>
