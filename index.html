@@ -73,8 +73,8 @@ input,select{width:100%;padding:10px;border-radius:8px;border:1px solid #475569;
 <div><label>同盟名</label><input name="tag"></div>
 </div>
 <label>同盟戦力</label><input name="power" inputmode="numeric">
-<label>同盟座標</label>
-<div class="two"><input name="x" inputmode="numeric" placeholder="X"><input name="y" inputmode="numeric" placeholder="Y"></div>
+<label>同盟座標（そのまま貼ると自動で分かれるよ）</label>
+<div class="two"><input name="s" placeholder="S（空なら同じ）"><input name="x" inputmode="numeric" placeholder="X"><input name="y" inputmode="numeric" placeholder="Y"></div>
 <label>最高戦力</label><input name="topPower" inputmode="numeric">
 <label>最高戦力者の名前（名前と座標をまとめて貼ると自動で分かれるよ）</label><input name="topName" placeholder="[TWS]Abby-R S:725 X:276 Y:482">
 <label>最高戦力者の座標</label>
@@ -120,7 +120,7 @@ function sheetValues(server,map){
   if(!r)return null;
   const xy=c=>String(c||'').match(/S:\s*(\d+)\s*X:\s*(\d+)\s*Y:\s*(\d+)/i)||[];
   const c=xy(r.coord),t=xy(r.topCoord);
-  const o={server:r.server,map:r.map,tag:r.tag,power:r.power,topPower:r.topPower,topName:r.topName,area:r.area,x:c[2],y:c[3],ts:t[1],tx:t[2],ty:t[3]};
+  const o={server:r.server,map:r.map,tag:r.tag,power:r.power,topPower:r.topPower,topName:r.topName,area:r.area,s:c[1],x:c[2],y:c[3],ts:t[1],tx:t[2],ty:t[3]};
   return Object.fromEntries(Object.entries(o).filter(([,v])=>v));
 }
 function openForm(i,key){
@@ -140,6 +140,11 @@ function splitTop(){
   [f.topName.value,f.ts.value,f.tx.value,f.ty.value]=m.slice(1);
 }
 $('form').elements.topName.addEventListener('input',splitTop);
+// 座標の欄に「ギルド要塞 S:933 X:298 Y:534」のように貼ると、S・X・Yに分かれる
+for(const names of [['s','x','y'],['ts','tx','ty']])for(const n of names)$('form').elements[n].addEventListener('input',e=>{
+  const m=e.target.value.normalize('NFKC').match(/S\s*:\s*(\d+)\s*X\s*:\s*(\d+)\s*Y\s*:\s*(\d+)/i);
+  if(m)names.forEach((k,i)=>$('form').elements[k].value=m[i+1]);
+});
 $('add').onclick=()=>openForm(null);
 $('cancel').onclick=()=>$('dlg').close();
 $('del').onclick=()=>{if(confirm('この勢力を削除する？')){data.splice(editing,1);save();render();$('dlg').close()}};
@@ -152,7 +157,7 @@ $('form').onsubmit=()=>{
 };
 function toast(msg){$('toast').textContent=msg;$('toast').style.display='block';clearTimeout(timer);timer=setTimeout(()=>$('toast').style.display='none',4000)}
 const bodyOf=(pass,o)=>{
-  return {pass,server:o.server,map:o.map,area:o.area,tag:o.tag,power:o.power,coord:pos(o.server,o.x,o.y),
+  return {pass,server:o.server,map:o.map,area:o.area,tag:o.tag,power:o.power,coord:pos(o.s||o.server,o.x,o.y),
     topPower:o.topPower,topName:o.topName,topCoord:pos(o.ts||o.server,o.tx,o.ty),date:(o.date||'').replace(/-/g,'/')};
 };
 async function send(o){
@@ -285,7 +290,7 @@ function parseCSV(t){const rows=[];let r=[],v='',q=false;
   if(v||r.length){r.push(v);rows.push(r)}return rows}
 function rows(){
   if(sheetRows)return sheetRows;
-  return data.map(d=>({server:d.server,tag:d.tag,power:d.power,coord:pos(d.server,d.x,d.y),topPower:d.topPower,topName:d.topName,
+  return data.map(d=>({server:d.server,tag:d.tag,power:d.power,coord:pos(d.s||d.server,d.x,d.y),topPower:d.topPower,topName:d.topName,
     topCoord:pos(d.ts||d.server,d.tx,d.ty),map:d.map,area:d.area,date:d.date}));
 }
 const val=s=>Number(String(s||'').replace(/[^0-9]/g,''));
