@@ -322,7 +322,11 @@ function renderCards(){
     .filter(({d})=>!q||`s${d.server} ${d.map} ${d.tag} ${d.topName||''}`.toLowerCase().includes(q));
   const table=viewMode==='table';
   document.querySelector('main').style.maxWidth=table&&!$('view').hidden?'1400px':'';
-  if(table&&list.length){$('cards').innerHTML=tableHTML(list);return}
+  if(table&&list.length){
+    const old=document.querySelector('.tblwrap'),x=old?old.scrollLeft:0,y=old?old.scrollTop:0;
+    $('cards').innerHTML=tableHTML(list);fitTable();
+    const w=document.querySelector('.tblwrap');w.scrollLeft=x;w.scrollTop=y;return}
+  document.querySelector('main').style.paddingBottom='';
   $('cards').innerHTML=list.map(({d,i})=>`<div class="card${EDIT?' can':''}" data-k="${esc(d.server+'|'+d.map)}">
   <div class="head"><span class="rk">${sortKey!=='map'&&d[sortKey]?['🥇','🥈','🥉'][i]||i+1:sortKey==='map'?'':'-'}</span><b>&lt;${esc(d.map)}&gt;</b><span class="tag">[${esc(d.tag||'?')}]</span><span class="srv">S${esc(d.server)}${d.area?' ・ '+esc(L(d.area)):''}</span></div>
   <div class="pw"><small>${L('同盟戦力')}</small>${esc(d.power||'-')}</div>${copyBtn(d.tag,d.coord)}
@@ -331,6 +335,16 @@ function renderCards(){
 }
 $('q').oninput=renderCards;
 let viewMode='card';try{viewMode=localStorage.getItem('view-lgb')||'card'}catch(e){}
+// 表は画面の残りの高さに収める（一番下の行まで見えるように）
+function fitTable(){
+  const w=document.querySelector('.tblwrap');if(!w||$('view').hidden)return;
+  const room=window.innerHeight-(w.getBoundingClientRect().top+window.scrollY)-12;
+  const small=room<240; // 横向きなど、残りがせまいときはページも一緒に動かせるようにする
+  w.style.maxHeight=(small?window.innerHeight-24:room)+'px';
+  w.style.overscrollBehaviorY=small?'auto':'none';
+  document.querySelector('main').style.paddingBottom='12px';
+}
+window.addEventListener('resize',fitTable);
 function tableHTML(list){
   const area=list.some(({d})=>d.area);
   const cp=(name,c)=>c?`<button data-c="${esc([name,c].filter(Boolean).join(' '))}">${esc(c)}</button>`:'';
