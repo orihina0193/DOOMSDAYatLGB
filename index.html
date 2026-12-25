@@ -37,6 +37,12 @@ input,select{width:100%;padding:10px;border-radius:8px;border:1px solid #475569;
 .copy{display:block;width:100%;text-align:left;margin-top:6px;background:#0f172a;border:1px solid #475569}
 .card.can{cursor:pointer}.miss{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px}.miss button{border:1px dashed #64748b;background:none;color:#cbd5e1}
 .date{text-align:right;color:#94a3b8;font-size:12px;margin-top:8px}
+.tblwrap{overflow:auto;max-height:72vh;margin-top:10px;background:#fff;border-radius:6px;-webkit-overflow-scrolling:touch}
+table{border-collapse:separate;border-spacing:0;color:#111;font-size:13px;white-space:nowrap;min-width:100%}
+th,td{border-right:1px solid #c9ced6;border-bottom:1px solid #c9ced6;padding:6px 8px;background:#fff;text-align:left}
+th{position:sticky;top:0;background:#dbeadf;z-index:2}
+tr>:first-child{position:sticky;left:0;background:#eef1f4;font-weight:bold;z-index:1}tr>th:first-child{background:#dbeadf;z-index:3}
+td.n{text-align:right}td button{padding:0;background:none;color:#1d4ed8;font-size:13px;border-radius:0}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#059669;padding:8px 14px;border-radius:20px;display:none;max-width:90vw}
 </style>
 </head>
@@ -46,7 +52,8 @@ input,select{width:100%;padding:10px;border-radius:8px;border:1px solid #475569;
 <div class="tabs"><button id="tabView">📖 一覧</button><button id="tabEdit">✏️ 登録</button></div>
 <section id="view">
 <input id="q" placeholder="🔍 勢力名・同盟名・サーバー・名前で検索">
-<div class="tabs" style="margin:10px 0 0"><button data-s="power">同盟戦力順</button><button data-s="topPower">最高戦力順</button></div>
+<div class="tabs" style="margin:10px 0 0"><button data-s="power">同盟戦力順</button><button data-s="topPower">最高戦力順</button><button data-s="map">番号順</button></div>
+<div class="tabs" style="margin:8px 0 0"><button data-v="card">🃏 カード</button><button data-v="table">📊 表</button></div>
 <div id="cards"></div>
 </section>
 <section id="edit">
@@ -310,16 +317,31 @@ $('missing').onclick=e=>{const b=e.target.closest('[data-m]');if(b)openForm(null
 function renderCards(){
   renderMissing();
   const q=$('q').value.trim().toLowerCase();
-  const list=rows().sort((a,b)=>val(b[sortKey])-val(a[sortKey])).map((d,i)=>({d,i}))
+  const list=rows().sort((a,b)=>sortKey==='map'?val(a.map)-val(b.map):val(b[sortKey])-val(a[sortKey])).map((d,i)=>({d,i}))
     .filter(({d})=>!q||`s${d.server} ${d.map} ${d.tag} ${d.topName||''}`.toLowerCase().includes(q));
+  const table=viewMode==='table';
+  document.querySelector('main').style.maxWidth=table&&!$('view').hidden?'1400px':'';
+  if(table&&list.length){$('cards').innerHTML=tableHTML(list);return}
   $('cards').innerHTML=list.map(({d,i})=>`<div class="card${EDIT?' can':''}" data-k="${esc(d.server+'|'+d.map)}">
-  <div class="head"><span class="rk">${d[sortKey]?['🥇','🥈','🥉'][i]||i+1:'-'}</span><b>&lt;${esc(d.map)}&gt;</b><span class="tag">[${esc(d.tag||'?')}]</span><span class="srv">S${esc(d.server)}${d.area?' ・ '+esc(d.area):''}</span></div>
+  <div class="head"><span class="rk">${sortKey!=='map'&&d[sortKey]?['🥇','🥈','🥉'][i]||i+1:sortKey==='map'?'':'-'}</span><b>&lt;${esc(d.map)}&gt;</b><span class="tag">[${esc(d.tag||'?')}]</span><span class="srv">S${esc(d.server)}${d.area?' ・ '+esc(d.area):''}</span></div>
   <div class="pw"><small>同盟戦力</small>${esc(d.power||'-')}</div>${copyBtn(d.tag,d.coord)}
   ${d.topName||d.topPower||d.topCoord?`<div class="sub"><div><small>👑 最高戦力者</small><b>${esc(d.topName||'-')}</b></div><div><small>戦力</small>${esc(d.topPower||'-')}</div>${copyBtn(d.topName,d.topCoord)}</div>`:''}
   ${d.date?`<div class="date">データ取得日 ${esc(d.date.replace(/-/g,'/'))}</div>`:''}</div>`).join('')||`<p>${q?'見つかりませんでした':emptyMsg}</p>`;
 }
 $('q').oninput=renderCards;
-setSort('power');
+let viewMode='card';try{viewMode=localStorage.getItem('view-lgb')||'card'}catch(e){}
+function tableHTML(list){
+  const area=list.some(({d})=>d.area);
+  const cp=(name,c)=>c?`<button data-c="${esc([name,c].filter(Boolean).join(' '))}">${esc(c)}</button>`:'';
+  const head=['勢力名','サーバー','同盟','同盟戦力','同盟座標','最高戦力','該当者','該当者座標',...(area?['小エリア']:[]),'取得日'];
+  return `<div class="tblwrap"><table><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr>${list.map(({d})=>`<tr data-k="${esc(d.server+'|'+d.map)}">
+  <td>${esc(d.map)}</td><td>${esc(d.server)}</td><td>${esc(d.tag)}</td><td class="n">${esc(d.power)}</td><td>${cp(d.tag,d.coord)}</td>
+  <td class="n">${esc(d.topPower)}</td><td>${esc(d.topName)}</td><td>${cp(d.topName,d.topCoord)}</td>${area?`<td>${esc(d.area)}</td>`:''}<td>${esc(String(d.date||'').replace(/-/g,'/'))}</td></tr>`).join('')}</table></div>`;
+}
+function setView(v){viewMode=v;try{localStorage.setItem('view-lgb',v)}catch(e){}
+  document.querySelectorAll('[data-v]').forEach(b=>b.className=b.dataset.v===v?'on':'');renderCards()}
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>setView(b.dataset.v));
+setSort('power');setView(viewMode);
 let timer;
 $('cards').onclick=async e=>{
   const b=e.target.closest('[data-c]');
